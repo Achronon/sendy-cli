@@ -227,8 +227,14 @@ func (c *Client) Health() HealthResp {
 		Status string `json:"status"`
 		Error  string `json:"error"`
 	}
-	_ = json.Unmarshal(raw, &payload)
-	ok := resp.StatusCode == http.StatusOK && (payload.Status == "" || payload.Status == "ok")
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return HealthResp{
+			OK:         false,
+			HTTPStatus: resp.StatusCode,
+			Error:      fmt.Sprintf("invalid health JSON: %v", err),
+		}
+	}
+	ok := resp.StatusCode == http.StatusOK && payload.Status == "ok"
 	out := HealthResp{
 		OK:         ok,
 		HTTPStatus: resp.StatusCode,
@@ -236,7 +242,11 @@ func (c *Client) Health() HealthResp {
 		Error:      payload.Error,
 	}
 	if !ok && out.Error == "" {
-		out.Error = http.StatusText(resp.StatusCode)
+		if resp.StatusCode == http.StatusOK {
+			out.Error = fmt.Sprintf("unexpected health status %q", payload.Status)
+		} else {
+			out.Error = http.StatusText(resp.StatusCode)
+		}
 	}
 	return out
 }

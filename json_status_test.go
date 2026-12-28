@@ -290,6 +290,89 @@ func TestStatusUnhealthyExitsNonZero(t *testing.T) {
 	}
 }
 
+func TestStatusHTMLHealthFailsClosed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("<html><body><h1>Sign In</h1></body></html>"))
+	}))
+	defer srv.Close()
+
+	t.Setenv("SENDY_URL", srv.URL)
+	t.Setenv("SENDY_SESSION_TOKEN", "")
+	t.Setenv("SENDY_APP_BUNDLE", filepath.Join(t.TempDir(), "Missing.app"))
+
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"status", "--json"}, strings.NewReader(""), &stdout, &stderr)
+	if code == 0 {
+		t.Fatalf("expected non-zero exit for HTTP 200 HTML health response, stdout=%q", stdout.String())
+	}
+	var report statusReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("invalid JSON: %v (%q)", err, stdout.String())
+	}
+	if report.OK || report.Health.OK {
+		t.Fatalf("expected ok=false for HTML health response, got %+v", report)
+	}
+	if report.Health.HTTPStatus != http.StatusOK {
+		t.Fatalf("expected http_status=200, got %d", report.Health.HTTPStatus)
+	}
+	if report.Health.Error == "" {
+		t.Fatalf("expected non-empty health error for HTML response, got %+v", report.Health)
+	}
+
+	// Human-readable output must also fail closed with non-zero exit.
+	stdout.Reset()
+	stderr.Reset()
+	code = run([]string{"status"}, strings.NewReader(""), &stdout, &stderr)
+	if code == 0 {
+		t.Fatalf("expected non-zero exit in text mode for HTML health response, stdout=%q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "unhealthy") {
+		t.Fatalf("expected unhealthy status line, got %q", stdout.String())
+	}
+}
+
+func TestStatusEmptyOrUnexpectedHealthJSONFailsClosed(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{name: "empty object", body: `{}`},
+		{name: "degraded status", body: `{"status":"degraded"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+
+			t.Setenv("SENDY_URL", srv.URL)
+			t.Setenv("SENDY_SESSION_TOKEN", "")
+			t.Setenv("SENDY_APP_BUNDLE", filepath.Join(t.TempDir(), "Missing.app"))
+
+			var stdout, stderr bytes.Buffer
+			code := run([]string{"status", "--json"}, strings.NewReader(""), &stdout, &stderr)
+			if code == 0 {
+				t.Fatalf("expected non-zero exit for %s, stdout=%q", tc.name, stdout.String())
+			}
+			var report statusReport
+			if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+				t.Fatalf("invalid JSON: %v (%q)", err, stdout.String())
+			}
+			if report.OK || report.Health.OK {
+				t.Fatalf("expected ok=false for %s, got %+v", tc.name, report)
+			}
+			if report.Health.Error == "" || report.Health.Error == "OK" {
+				t.Fatalf("expected descriptive error for %s, got %q", tc.name, report.Health.Error)
+			}
+		})
+	}
+}
+
 func TestVersionJSON(t *testing.T) {
 	oldVersion := version
 	version = "v1.2.3"
