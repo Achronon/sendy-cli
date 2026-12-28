@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -199,6 +200,83 @@ func (c *Client) FetchRaw(slug string) (string, error) {
 		return "", fmt.Errorf("fetch raw failed: HTTP %d", resp.StatusCode)
 	}
 	return string(body), nil
+}
+
+type HealthResp struct {
+	OK         bool   `json:"ok"`
+	HTTPStatus int    `json:"http_status"`
+	Status     string `json:"status,omitempty"`
+	Error      string `json:"error,omitempty"`
+}
+
+func (c *Client) Health() HealthResp {
+	req, err := http.NewRequest("GET", c.baseURL.String()+"/api/health", nil)
+	if err != nil {
+		return HealthResp{OK: false, Error: err.Error()}
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return HealthResp{OK: false, Error: err.Error()}
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return HealthResp{OK: false, HTTPStatus: resp.StatusCode, Error: err.Error()}
+	}
+	var payload struct {
+		Status string `json:"status"`
+		Error  string `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &payload)
+	ok := resp.StatusCode == http.StatusOK && (payload.Status == "" || payload.Status == "ok")
+	out := HealthResp{
+		OK:         ok,
+		HTTPStatus: resp.StatusCode,
+		Status:     payload.Status,
+		Error:      payload.Error,
+	}
+	if !ok && out.Error == "" {
+		out.Error = http.StatusText(resp.StatusCode)
+	}
+	return out
+}
+
+func normalizeVersion(v string) string {
+	return strings.TrimPrefix(strings.TrimSpace(v), "v")
+}
+
+func writeJSON(w io.Writer, v any) int {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return 1
+	}
+	return 0
+}
+
+// reorderFlags moves known flags ahead of positional arguments so Go's
+// flag.FlagSet accepts both `sendy view --json abc` and `sendy view abc --json`.
+func reorderFlags(args []string, valueFlags map[string]bool) []string {
+	var flags, pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") && a != "-" {
+			flags = append(flags, a)
+			name := strings.TrimLeft(a, "-")
+			if !strings.Contains(name, "=") && valueFlags[name] && i+1 < len(args) {
+				i++
+				flags = append(flags, args[i])
+			}
+		} else {
+			pos = append(pos, a)
+		}
+	}
+	return append(flags, pos...)
 }
 
 // do is the shared request helper. `body` is JSON-encoded when non-nil;
