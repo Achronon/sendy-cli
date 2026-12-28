@@ -9,15 +9,15 @@ Single static binary. Go stdlib + `github.com/zalando/go-keyring`.
 
 ## Install
 
-### Homebrew (macOS, Linux)
+### Homebrew (macOS — recommended)
+
+Install both `Sendy.app` and the `sendy` CLI from the canonical Achronon tap:
 
 ```bash
-brew install achronon/sendy-md/sendy
+brew install --cask achronon/tap/sendy
 ```
 
-The tap lives at
-[Achronon/homebrew-sendy-md](https://github.com/Achronon/homebrew-sendy-md)
-and is bumped automatically on every `v*` tag here.
+This installs `/Applications/Sendy.app` and links its embedded `sendy` binary onto your `PATH` so the app and CLI stay on the exact same version.
 
 ### Pre-built binaries
 
@@ -45,15 +45,27 @@ go install github.com/Achronon/sendy-cli@latest
 
 ```
 sendy [FILE|-]              Create paste from file, stdin, or `-`
-sendy create [FILE|-]       Explicit create
-sendy list [--limit N]      List your pastes (--search Q to filter by content)
-sendy view <slug>           Print a paste's content
+sendy create [FILE|-]       Explicit create (--json, --no-copy)
+sendy list [--limit N]      List your pastes (--search Q, --json)
+sendy view <slug>           Print a paste's content (--json)
 sendy raw <slug>            Print raw text of a paste
+sendy status [--json]       Check API health, auth, and Sendy.app version alignment
+sendy mcp [--config TARGET] Run MCP stdio server (or print claude|codex|antigravity config)
 sendy login                 Sign in via the browser (session token → OS keyring, PKCE S256)
 sendy logout                Remove the stored token
-sendy whoami                Show configured identity
+sendy whoami [--json]       Show configured identity
 sendy claim [--user-key K]  Migrate anonymous pastes to the signed-in account
 sendy completions SHELL     Print shell-completion script (bash | zsh | fish)
+```
+
+### MCP server
+
+`sendy mcp` serves JSON-RPC 2.0 over stdio (MCP `2025-06-18`) exposing `sendy_create_paste`, `sendy_get_paste`, and `sendy_list_pastes`. Print a ready-to-paste client configuration snippet with:
+
+```bash
+sendy mcp --config claude
+sendy mcp --config codex
+sendy mcp --config antigravity
 ```
 
 ### Environment
