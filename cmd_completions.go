@@ -36,7 +36,7 @@ _sendy() {
     subcmd="${COMP_WORDS[1]}"
 
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=( $(compgen -W "create list ls view cat raw login logout whoami claim completions help version" -- "$cur") )
+        COMPREPLY=( $(compgen -W "create list ls view cat raw status mcp login logout whoami claim completions help version" -- "$cur") )
         return
     fi
 
@@ -46,19 +46,31 @@ _sendy() {
                 --password|--user-key) return ;;
             esac
             if [[ "$cur" == -* ]]; then
-                COMPREPLY=( $(compgen -W "--password --user-key" -- "$cur") )
+                COMPREPLY=( $(compgen -W "--password --user-key --no-copy --json" -- "$cur") )
             else
                 COMPREPLY=( $(compgen -f -- "$cur") )
             fi
             ;;
         list|ls)
-            COMPREPLY=( $(compgen -W "--limit --offset --user-key --search" -- "$cur") )
+            COMPREPLY=( $(compgen -W "--limit --offset --user-key --search --json" -- "$cur") )
             ;;
         view|cat)
             case "$prev" in
                 --password) return ;;
             esac
-            [[ "$cur" == -* ]] && COMPREPLY=( $(compgen -W "--password" -- "$cur") )
+            [[ "$cur" == -* ]] && COMPREPLY=( $(compgen -W "--password --json" -- "$cur") )
+            ;;
+        status|whoami|version)
+            [[ "$cur" == -* ]] && COMPREPLY=( $(compgen -W "--json" -- "$cur") )
+            ;;
+        mcp)
+            case "$prev" in
+                --config)
+                    COMPREPLY=( $(compgen -W "claude codex antigravity" -- "$cur") )
+                    return
+                    ;;
+            esac
+            [[ "$cur" == -* ]] && COMPREPLY=( $(compgen -W "--config" -- "$cur") )
             ;;
         claim)
             COMPREPLY=( $(compgen -W "--user-key" -- "$cur") )
@@ -83,6 +95,8 @@ _sendy() {
         'view:Print a paste to stdout'
         'cat:Alias for view'
         'raw:Print raw paste text'
+        'status:Check API health, auth, and app version alignment'
+        'mcp:Run MCP stdio server or print client config'
         'login:Open browser to sign in'
         'logout:Remove stored token'
         'whoami:Show current identity'
@@ -102,6 +116,8 @@ _sendy() {
             _arguments \
                 '--password[Password-protect the paste]:password:' \
                 '--user-key[Override user_key]:key:' \
+                '--no-copy[Do not copy URL to clipboard]' \
+                '--json[Output result as JSON]' \
                 '*:file:_files'
             ;;
         list|ls)
@@ -109,12 +125,20 @@ _sendy() {
                 '--limit[Max pastes to return]:n:' \
                 '--offset[Pagination offset]:n:' \
                 '--user-key[Override SENDY_USER_KEY]:key:' \
-                '--search[Filter by substring]:query:'
+                '--search[Filter by substring]:query:' \
+                '--json[Output result as JSON]'
             ;;
         view|cat)
             _arguments \
                 '--password[Unlock password-protected paste]:password:' \
+                '--json[Output result as JSON]' \
                 '*:slug:'
+            ;;
+        status|whoami|version)
+            _arguments '--json[Output result as JSON]'
+            ;;
+        mcp)
+            _arguments '--config[Print MCP config snippet]:target:(claude codex antigravity)'
             ;;
         claim)
             _arguments '--user-key[user_key to claim]:key:'
@@ -138,6 +162,8 @@ complete -c sendy -n '__fish_use_subcommand' -a ls -d 'Alias for list'
 complete -c sendy -n '__fish_use_subcommand' -a view -d 'Print a paste to stdout'
 complete -c sendy -n '__fish_use_subcommand' -a cat -d 'Alias for view'
 complete -c sendy -n '__fish_use_subcommand' -a raw -d 'Print raw paste text'
+complete -c sendy -n '__fish_use_subcommand' -a status -d 'Check API health, auth, and app version alignment'
+complete -c sendy -n '__fish_use_subcommand' -a mcp -d 'Run MCP stdio server or print client config'
 complete -c sendy -n '__fish_use_subcommand' -a login -d 'Open browser to sign in'
 complete -c sendy -n '__fish_use_subcommand' -a logout -d 'Remove stored token'
 complete -c sendy -n '__fish_use_subcommand' -a whoami -d 'Show current identity'
@@ -148,14 +174,22 @@ complete -c sendy -n '__fish_use_subcommand' -a version -d 'Print version'
 
 complete -c sendy -n '__fish_seen_subcommand_from create' -l password -d 'Password-protect the paste' -r
 complete -c sendy -n '__fish_seen_subcommand_from create' -l user-key -d 'Override user_key' -r
+complete -c sendy -n '__fish_seen_subcommand_from create' -l no-copy -d 'Do not copy URL to clipboard'
+complete -c sendy -n '__fish_seen_subcommand_from create' -l json -d 'Output result as JSON'
 complete -c sendy -n '__fish_seen_subcommand_from create' -F
 
 complete -c sendy -n '__fish_seen_subcommand_from list ls' -l limit -d 'Max pastes to return' -r
 complete -c sendy -n '__fish_seen_subcommand_from list ls' -l offset -d 'Pagination offset' -r
 complete -c sendy -n '__fish_seen_subcommand_from list ls' -l user-key -d 'Override SENDY_USER_KEY' -r
 complete -c sendy -n '__fish_seen_subcommand_from list ls' -l search -d 'Filter by substring' -r
+complete -c sendy -n '__fish_seen_subcommand_from list ls' -l json -d 'Output result as JSON'
 
 complete -c sendy -n '__fish_seen_subcommand_from view cat' -l password -d 'Unlock password-protected paste' -r
+complete -c sendy -n '__fish_seen_subcommand_from view cat' -l json -d 'Output result as JSON'
+
+complete -c sendy -n '__fish_seen_subcommand_from status whoami version' -l json -d 'Output result as JSON'
+
+complete -c sendy -n '__fish_seen_subcommand_from mcp' -l config -d 'Print MCP config snippet' -r -a 'claude codex antigravity'
 
 complete -c sendy -n '__fish_seen_subcommand_from claim' -l user-key -d 'user_key to claim' -r
 

@@ -14,6 +14,7 @@ func cmdList(args []string, stdout, stderr io.Writer) int {
 	offset := fs.Int("offset", 0, "Pagination offset")
 	userKey := fs.String("user-key", "", "Override SENDY_USER_KEY")
 	search := fs.String("search", "", "Case-insensitive substring filter over paste content")
+	jsonOut := fs.Bool("json", false, "Output result as JSON")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -40,6 +41,21 @@ func cmdList(args []string, stdout, stderr io.Writer) int {
 	pastes := resp.Pastes
 	if *search != "" {
 		pastes = filterPastes(pastes, *search)
+	}
+	if pastes == nil {
+		pastes = []ListItem{}
+	}
+
+	if *jsonOut {
+		return writeJSON(stdout, struct {
+			Pastes   []ListItem `json:"pastes"`
+			Total    int        `json:"total"`
+			Filtered int        `json:"filtered"`
+		}{
+			Pastes:   pastes,
+			Total:    resp.Total,
+			Filtered: len(pastes),
+		})
 	}
 
 	if len(pastes) == 0 {

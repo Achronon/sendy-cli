@@ -14,7 +14,13 @@ func cmdCreate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	password := fs.String("password", "", "Password-protect the paste")
 	userKey := fs.String("user-key", "", "Override SENDY_USER_KEY for this paste")
-	if err := fs.Parse(args); err != nil {
+	jsonOut := fs.Bool("json", false, "Output result as JSON")
+	noCopy := fs.Bool("no-copy", false, "Do not copy created URL to clipboard")
+	reordered := reorderFlags(args, map[string]bool{
+		"password": true,
+		"user-key": true,
+	})
+	if err := fs.Parse(reordered); err != nil {
 		return 2
 	}
 	rest := fs.Args()
@@ -49,7 +55,14 @@ func cmdCreate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	if copied := copyToClipboard(resp.URL); copied {
+	if *jsonOut {
+		if !*noCopy {
+			_ = copyToClipboard(resp.URL)
+		}
+		return writeJSON(stdout, resp)
+	}
+
+	if !*noCopy && copyToClipboard(resp.URL) {
 		fmt.Fprintf(stdout, "%s (copied to clipboard)\n", resp.URL)
 	} else {
 		fmt.Fprintln(stdout, resp.URL)
